@@ -5,19 +5,51 @@ import { fileURLToPath } from "node:url";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const destination = resolve(root, "dist");
 const files = ["index.html", "styles.css", "app.js", "data.js", "favicon.svg"];
-await mkdir(destination, { recursive: true });
+// Images data.js points at: achievement logos and pipeline screenshots.
+const dataSource = await readFile(resolve(root, "data.js"), "utf8");
+const assets = [
+  ...new Set(
+    [...dataSource.matchAll(/\.\/(assets\/[\w/-]+\.(?:svg|png|webp))/g)].map(
+      (match) => match[1],
+    ),
+  ),
+];
 await Promise.all(
-  files.map((file) =>
+  [...new Set(assets.map((file) => dirname(file)))].map((folder) =>
+    mkdir(resolve(destination, folder), { recursive: true }),
+  ),
+);
+await Promise.all(
+  [...files, ...assets].map((file) =>
     copyFile(resolve(root, file), resolve(destination, file)),
   ),
+);
+const assetData = await Promise.all(
+  assets.map(async (file) => {
+    const bytes = await readFile(resolve(root, file));
+    return [
+      "./" + file,
+      file.endsWith(".svg")
+        ? "data:image/svg+xml," + encodeURIComponent(bytes.toString("utf8"))
+        : "data:image/" +
+          (file.endsWith(".webp") ? "webp" : "png") +
+          ";base64," +
+          bytes.toString("base64"),
+    ];
+  }),
 );
 
 const [html, css, app, data, favicon] = await Promise.all(
   files.map((file) => readFile(resolve(root, file), "utf8")),
 );
 // A single-file variant for previewing locally or placing inside an HTML embed.
+// Images are inlined so the embed needs no other requests.
+const inlinedData = assetData.reduce(
+  (source, [path, uri]) => source.replaceAll(path, uri),
+  data,
+);
 const script =
-  `${data.replace("export const siteData", "const siteData")}\n${app.replace('import { siteData } from "./data.js";', "")}`.replaceAll(
+  `${inlinedData.replace("export const siteData", "const siteData")}\n${app.replace('import { siteData } from "./data.js";', "")}`.replaceAll(
     /<\/script/gi,
     "<\\/script",
   );
@@ -47,7 +79,7 @@ const srcdoc = embeddedDocument
   .replaceAll("<", "&lt;")
   .replaceAll(">", "&gt;");
 const documentTitle = (
-  html.match(/<title>([\s\S]*?)<\/title>/)?.[1] || "BYOVD 연구"
+  html.match(/<title>([\s\S]*?)<\/title>/)?.[1] || "DriverLance"
 )
   .replaceAll("&", "&amp;")
   .replaceAll('"', "&quot;")

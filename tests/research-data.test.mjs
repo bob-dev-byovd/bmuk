@@ -3,94 +3,65 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { siteData } from "../data.js";
 
-const expectedClasses = [
-  "PRIMITIVE",
-  "UNCLEARED",
-  "CONDITIONAL",
-  "UNREADABLE",
-  "OUT",
-];
-const add = (values) => values.reduce((total, value) => total + value, 0);
-const ratio = (part, total) => ((part / total) * 100).toFixed(1);
-const totals = siteData.classes.map((_, i) =>
-  add(siteData.results.datasets.map((row) => row.counts[i])),
-);
-const exploration = siteData.classes.map((_, i) =>
-  add(
-    siteData.results.datasets
-      .filter((row) => row.exploration)
-      .map((row) => row.counts[i]),
-  ),
-);
+const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
 
-test("the page places the team before contact in the requested five-part order", async () => {
-  const html = await readFile(
-    new URL("../index.html", import.meta.url),
-    "utf8",
-  );
+test("the page runs hero, intro, pipeline, achievements, then team", async () => {
+  const html = await read("../index.html");
   const sections = [...html.matchAll(/<section\b([\s\S]*?)>/g)].map((match) => {
     return match[1].match(/\bid="([^"]+)"/)?.[1] ?? "hero";
   });
-  assert.deepEqual(sections, [
-    "hero",
-    "results",
-    "disclosures",
-    "team",
-    "contact",
-  ]);
+  assert.deepEqual(sections, ["hero", "intro", "results", "achievements", "team"]);
   const nav = html.match(/<nav class="main-nav"[\s\S]*?<\/nav>/)[0];
   assert.deepEqual(
     [...nav.matchAll(/href="#([^"]+)"/g)].map((match) => match[1]),
     sections.slice(1),
   );
-  assert.equal(siteData.title, "Driver exploit pipeline for BYOVD");
-  assert.deepEqual(
-    siteData.team.map((member) => member.name),
-    ["김태우", "심준호", "안유정", "황연우"],
-  );
+  assert.equal(siteData.title, "DriverLance · Driver exploit pipeline for BYOVD");
 });
 
-test("project GitHub links point to DrvTriage, including static HTML fallbacks", async () => {
-  const repository = "https://github.com/bob-dev-byovd/DrvTriage";
-  const [html, readme] = await Promise.all([
-    readFile(new URL("../index.html", import.meta.url), "utf8"),
-    readFile(new URL("../README.md", import.meta.url), "utf8"),
+test("GitHub shortcuts are gone from the page and the data", async () => {
+  const [html, app] = await Promise.all([read("../index.html"), read("../app.js")]);
+  assert.doesNotMatch(html, /github\.com|data-repository|header-source/);
+  assert.doesNotMatch(app, /data-repository|siteData\.repository/);
+  assert.equal(siteData.repository, undefined);
+  assert.ok(!(html + app + JSON.stringify(siteData)).includes("BYOVD-Killer"));
+});
+
+test("Reports and Contact Us are removed", async () => {
+  const [html, app, css] = await Promise.all([
+    read("../index.html"),
+    read("../app.js"),
+    read("../styles.css"),
   ]);
-  assert.equal(siteData.repository, repository);
-  const source = siteData.sources.find((item) => item.id === "project");
-  assert.equal(source.url, repository);
-  assert.ok(source.note.includes("bob-dev-byovd/DrvTriage"));
-  const links = [...html.matchAll(/<a\b[^>]*\bdata-repository\b[^>]*>/g)];
-  assert.equal(links.length, 3);
-  for (const [link] of links) {
-    assert.equal(link.match(/\bhref="([^"]+)"/)[1], repository);
-  }
-  assert.ok(readme.includes(repository));
-  assert.doesNotMatch(
-    html + readme + JSON.stringify(siteData),
-    /https:\/\/github\.com\/bob-dev-byovd\/static-analyzer\b/,
-  );
+  assert.equal(siteData.disclosures, undefined);
+  assert.equal(siteData.contact, undefined);
+  assert.doesNotMatch(html, /id="disclosures"|id="contact"|Reports|Contact Us/);
+  assert.doesNotMatch(app, /renderDisclosures|renderContact/);
+  assert.doesNotMatch(css, /\.disclosure|\.record-|\.contact-/);
 });
 
-test("team roles and emails match the supplied names without reordering members", () => {
+test("team emails stay in order; the lead keeps PM | Lead and the rest read Member", () => {
   assert.deepEqual(
     siteData.team.map(({ name, role, email }) => [name, role, email]),
     [
       ["김태우", "PM | Lead", "dlaha171@gmail.com"],
-      ["심준호", "STRATEGY | Threat Intel", "lucas0712@naver.com"],
-      ["안유정", "TECH | Reversing", "yujeong_0720@naver.com"],
-      ["황연우", "TECH | Pwnable", "yeonwoo040323@gmail.com"],
+      ["심준호", "Member", "lucas0712@naver.com"],
+      ["안유정", "Member", "yujeong_0720@naver.com"],
+      ["황연우", "Member", "yeonwoo040323@gmail.com"],
     ],
   );
 });
 
 test("team cards start with the name without a numbered prefix", async () => {
-  const app = await readFile(new URL("../app.js", import.meta.url), "utf8");
+  const app = await read("../app.js");
   const teamRenderer = app.slice(
     app.indexOf("function renderTeam()"),
-    app.indexOf("function renderResearch()"),
+    app.indexOf("function diagramNode("),
   );
   assert.doesNotMatch(teamRenderer, /member-number|padStart/);
+  // An empty role still takes its line, so emails line up across cards.
+  assert.ok(teamRenderer.includes(`'<p class="member-role"' +`));
+  assert.doesNotMatch(teamRenderer, /member\.role\s*\?\s*'<p class="member-role">/);
   assert.ok(
     teamRenderer.includes(
       '<li class="team-member" data-reveal data-pointer-surface="card"><h3>',
@@ -98,443 +69,308 @@ test("team cards start with the name without a numbered prefix", async () => {
   );
 });
 
-test("Contact Us keeps its links area without the removed invitation", async () => {
-  const html = await readFile(
-    new URL("../index.html", import.meta.url),
-    "utf8",
+test("the hero shows DriverLance on one line with the subtitle and no eyebrow", async () => {
+  const html = await read("../index.html");
+  assert.deepEqual(siteData.hero, {
+    title: "Driver",
+    accent: "Lance",
+    subtitle: "Driver exploit pipeline for BYOVD",
+  });
+  const hero = html.match(/<section class="hero[\s\S]*?<\/section>/)[0];
+  // No whitespace between the halves, or the browser would render a gap.
+  assert.ok(
+    hero.includes(
+      '<span data-copy="hero.title">Driver</span><em data-copy="hero.accent">Lance</em>',
+    ),
   );
-  assert.equal(siteData.contact.description, undefined);
-  assert.ok(html.includes('id="contact-links"'));
-  assert.doesNotMatch(
-    html,
-    /data-copy="contact.description"|연구에 대한 질문이나 협업 제안을 기다립니다/,
+  assert.ok(!hero.includes("<br"));
+  assert.match(
+    hero,
+    /<p class="hero-subtitle" data-copy="hero.subtitle">\s*Driver exploit pipeline for BYOVD\s*<\/p>/,
   );
+  assert.ok(!hero.includes("eyebrow"));
+  assert.ok(!html.includes("BOB EXPLOIT DEV"));
+  const footer = hero.match(/<div class="hero-footer">([\s\S]*?)<\/div>/)[1];
+  assert.ok(footer.includes("hero-motion-toggle"));
 });
 
-test("pipeline stages have distinct controls and preserve the core idea", async () => {
-  const html = await readFile(
-    new URL("../index.html", import.meta.url),
-    "utf8",
+test("header and footer brand show Driver with a green Lance", async () => {
+  const html = await read("../index.html");
+  const header = html.match(/<header\b[\s\S]*?<\/header>/)[0];
+  const footer = html.match(/<footer\b[\s\S]*?<\/footer>/)[0];
+  assert.equal(siteData.name, "DriverLance");
+  for (const part of [header, footer]) {
+    assert.match(part, /data-copy="hero.title">Driver<\/span/);
+    assert.match(part, /class="accent" data-copy="hero.accent">Lance<\/span/);
+  }
+  assert.match(
+    footer,
+    /<p data-copy="hero.subtitle">Driver exploit pipeline for BYOVD<\/p>/,
   );
+  assert.ok(!html.includes("근거를 남기는"));
+  assert.ok(!html.includes("BMUK"));
+  assert.ok(header.includes('class="brand-window"'));
+  assert.equal([...header.matchAll(/class="brand-window-pane"/g)].length, 4);
+});
+
+test("the intro keeps its wording, laid out as a lead, a 1. 2. list and a closing note", async () => {
+  const [html, css, app] = await Promise.all([read("../index.html"), read("../styles.css"), read("../app.js")]);
+  const phrase = "가정합니다. 이는 일반 사용자 권한의 공격자가";
+  assert.ok(siteData.intro.paragraphs[1].includes(phrase));
+  assert.ok(html.includes(phrase));
+  assert.ok(siteData.intro.closing.startsWith("DriverLance는"));
+  const intro = html.slice(html.indexOf('id="intro"'), html.indexOf('id="results"'));
+  assert.ok(intro.includes('<p class="intro-lead" data-copy="intro.paragraphs.0">'));
+  assert.equal([...intro.matchAll(/<li data-copy="intro\.criteria\.\d">/g)].length, 2);
+  assert.ok(intro.includes('class="intro-closing" data-copy-rich="intro.closing"'));
+  assert.match(css, /\.intro-criteria li::before \{\n  content: counter\(criteria\) "\.";/);
+  // No accent bar down the side of the closing note.
+  assert.doesNotMatch(css.match(/\n\.intro-closing \{[^}]*\}/)[0], /border-left/);
+  assert.match(css, /\.intro-section \.section-heading \{\n  position: sticky;/);
+  // The closing note marks the product name and arrows without changing the text.
+  assert.ok(app.includes("[data-copy-rich]"));
+  assert.ok(app.includes('<span class="intro-arrow">→</span>'));
+});
+
+test("the pipeline steps by scrolling, not hover: a pinned component over a scroll track", async () => {
+  const [html, app, css] = await Promise.all([
+    read("../index.html"),
+    read("../app.js"),
+    read("../styles.css"),
+  ]);
   assert.deepEqual(
     siteData.tool.flow.map(({ id, title }) => [id, title]),
     [
-      ["acquisition", "Acquisition"],
-      ["analysis", "Analysis"],
       ["classify", "Classify"],
+      ["analyze", "Analyze"],
+      ["verify", "Verify"],
+      ["poc", "PoC"],
     ],
   );
-  for (const step of siteData.tool.flow) {
-    assert.ok(html.includes('id="pipeline-' + step.id + '"'));
-    assert.ok(html.includes('aria-labelledby="flow-' + step.id + '"'));
+  const pipeline = html.slice(
+    html.indexOf('id="research-pipeline"'),
+    html.indexOf('id="achievements"'),
+  );
+  assert.ok(html.includes('<div class="pipeline-scroll" id="research-pipeline">'));
+  assert.ok(pipeline.includes('<div class="pipeline" data-reveal>'));
+  assert.ok(pipeline.includes('id="tool-flow"') && pipeline.includes('id="pipeline-stage"'));
+  // Pinned while the track scrolls; the track only grows once JavaScript has rendered.
+  assert.match(css, /\.pipeline \{[^}]*position: sticky;/);
+  // Every image gets its own share of the track.
+  assert.match(css, /\.pipeline-scroll\.is-ready \{[^}]*height: calc\(100svh \+ \(var\(--flow-units, 4\) - 1\) \* 52svh\);/);
+  assert.ok(app.includes("const pipelineUnits ="));
+  // On wide screens the component runs wider than the text column.
+  assert.match(css, /\.pipeline-scroll \{\n  --bleed: min\(1400px, calc\(100vw - 64px\)\);/);
+  assert.match(css, /grid-template-areas: "stage steps";/);
+  for (const marker of ["function updatePipeline()", "function scrollToPipelineStep(", 'aria-current", "step"', "updatePipeline();"]) {
+    assert.ok(app.includes(marker), marker);
   }
+  // No hover selection and no tab semantics left over from the hover version.
+  const interaction = app.slice(app.indexOf("function pipelineTrack()"), app.indexOf("showPipelineStep(0);"));
+  assert.doesNotMatch(interaction, /pointermove|mouseenter|pointerenter/);
+  assert.doesNotMatch(html + app, /role="tablist"|role="tab"|Hover or tap to explore/);
+  // Steps show numbers and titles only.
+  for (const step of siteData.tool.flow) assert.equal(step.label, undefined, step.id);
+  assert.doesNotMatch(app + css, /step-label/);
+  assert.equal(siteData.tool.name, undefined);
+  assert.doesNotMatch(html + app, /PYTHON · AGENTS · C17|GitHub에서 도구 보기/);
+});
+
+test("steps show cards whole, one at a time: screenshots, and Verify's diagram before its capture", async () => {
   assert.deepEqual(
-    siteData.tool.flow[1].notes.map((note) => note.title),
-    ["PE Parsing", "Disassemble"],
+    siteData.tool.flow.map((step) => step.caption),
+    [
+      "패키지 내부 드라이버와 의존 파일들을 식별하고, 자체 분류 엔진을 통해 후속 작업에 따라 분류합니다.",
+      "분류마다 다른 분석 전략을 채택하며, 각 작업 단위는 특화된 서브에이전트로 수행합니다.",
+      "PoC 모듈 위에 드라이버별 코드만 얹어, 가상 환경에서 실제 영향을 확인합니다.",
+      "단독으로 빌드되는 PoC 코드와 보고서를 작성합니다.",
+    ],
   );
-  assert.equal(siteData.tool.flow[0].notes.length, 2);
-  const classify = html.slice(
-    html.indexOf('id="pipeline-classify"'),
-    html.indexOf('id="metrics"'),
+  const [classify, analyze, verify, poc] = siteData.tool.flow;
+  for (const step of siteData.tool.flow) assert.equal(step.visual.type, "stack", step.id);
+  const names = (visual) =>
+    visual.items.map((item) => (item.diagram ? "diagram" : item.src.split("/").pop()));
+  assert.deepEqual(names(classify.visual), ["classify-overview.png", "classify-drivers.png"]);
+  assert.deepEqual(names(analyze.visual), ["analyze-memory-analyst.png", "analyze-bugcheck.png"]);
+  assert.deepEqual(names(verify.visual), ["diagram", "verify-verifier.png"]);
+  assert.deepEqual(names(poc.visual), ["poc-report.png", "poc-sequence.png"]);
+  const diagram = verify.visual.items[0].diagram;
+  assert.deepEqual(
+    diagram.columns.map((column) => column.title),
+    ["CODE", "VM", "ATTEST"],
   );
-  for (const id of [
-    "idea-title",
-    "classification-list",
-    "implementation",
-    "background-copy",
-    "method-list",
-    "implementation-notes",
-    "source-list",
-  ]) {
-    assert.ok(
-      classify.includes('id="' + id + '"'),
-      id + " must remain inside Classify",
-    );
+  assert.deepEqual(
+    diagram.columns[0].nodes.map((node) => [node.text, node.sub]),
+    [
+      ["impl.c", "개념증명코드"],
+      ["byovd-core", "PoC 모듈"],
+    ],
+  );
+  // Classify and Verify bring their second card in from the lower right (it still
+  // takes the front); PoC's sequence diagram stays smaller over the report;
+  // Analyze keeps the plain deck.
+  assert.deepEqual(
+    siteData.tool.flow.map((step) =>
+      step.visual.items.map((item) => item.corner ?? item.enter ?? "-"),
+    ),
+    [
+      ["-", "corner"],
+      ["-", "-"],
+      ["-", "corner"],
+      ["-", 56],
+    ],
+  );
+  assert.ok(!JSON.stringify(siteData).includes("C17"));
+  // The flat class-count strip is left out.
+  assert.ok(!JSON.stringify(siteData).includes("classify-counts"));
+  // Whole captures only: no crop, and the recorded size matches the file.
+  const images = siteData.tool.flow.flatMap((step) => step.visual.items.filter((item) => item.src));
+  assert.equal(images.length, 7);
+  for (const item of images) {
+    const bytes = await readFile(new URL("../" + item.src.slice(2), import.meta.url));
+    assert.equal(bytes.readUInt32BE(16), item.size[0], item.src);
+    assert.equal(bytes.readUInt32BE(20), item.size[1], item.src);
+    for (const key of ["crop", "m", "x", "y", "w", "shot"]) assert.equal(item[key], undefined, item.src + " " + key);
+    assert.ok(item.alt.length > 8, item.src);
   }
-  assert.ok(!html.includes('href="#idea"'));
-  assert.ok(!html.includes("02 / THE IDEA"));
+  assert.ok(verify.visual.items[0].alt.length > 8);
 });
 
-test("requested copy is concise and section numbers remain consecutive", async () => {
-  const html = await readFile(
-    new URL("../index.html", import.meta.url),
-    "utf8",
-  );
-  assert.ok(html.includes('<h2 id="team-title">Our Team</h2>'));
-  const pipelineTitle = html.match(
-    /<h2 id="results-title">([\s\S]*?)<\/h2>/,
-  )[1];
-  assert.ok(
-    pipelineTitle.includes('Pipeline <span class="accent">Overview</span>'),
-  );
-  assert.ok(!pipelineTitle.includes("<br"));
-  assert.ok(html.includes("for review."));
-  assert.ok(html.includes('<h2 id="disclosures-title">Reports</h2>'));
-  assert.ok(html.includes("01 / EVALUATION"));
-  assert.ok(html.includes("02 / RESPONSIBLE DISCLOSURE"));
-  assert.ok(html.includes("03 / THE TEAM"));
-  assert.ok(html.includes("04 / GET IN TOUCH"));
-  assert.ok(!html.includes("hero.description"));
-  assert.ok(!html.includes("hero-link"));
-  assert.ok(!html.includes("네 명의 팀원이 함께 분석하고"));
-  assert.equal(siteData.hero.description, undefined);
+test("the front screenshot shows whole and sharp in a glass card; others wait behind", async () => {
+  const [css, app, html] = await Promise.all([read("../styles.css"), read("../app.js"), read("../index.html")]);
+  const glass = css.match(/\n\.glass \{[^}]*\}/)[0];
+  assert.doesNotMatch(glass, /padding|border:|backdrop-filter|filter:|aspect-ratio/);
+  assert.match(css, /\.glass::after \{[^}]*inset 0 0 0 1px rgb\(255 255 255 \/ 11%\)/);
+  // Never upscaled past its own pixels, never cropped: fits the stack box whole.
+  assert.match(css, /\.glass img \{\n  display: block;\n  width: auto;\n  max-width: 100%;\n  height: auto;\n\}/);
+  assert.match(css, /\.stack-card img \{\n  max-height: var\(--stack-h\);\n\}/);
+  assert.match(css, /\.stack > \.stack-card\.is-front \{\n  opacity: 1;\n  transform: none;\n\}/);
+  assert.ok(app.includes("function showStackCard("));
+  // Corner cards slide in from the lower right and leave the card behind in place.
+  assert.match(css, /\.stack > \.stack-card\.is-corner \{[^}]*inset: auto 0 0 auto;[^}]*transform: translate\(64px, 56px\) scale\(0\.94\);/);
+  assert.match(css, /\.stack > \.stack-card\.is-corner\.is-shown \{[^}]*transform: none;/);
+  assert.ok(app.includes('classList.toggle("is-shown"'));
+  assert.match(css, /\.stack > \.stack-card\.from-corner \{\n  inset: auto 0 0 auto;\n  margin: 0;/);
+  assert.match(css, /\.stack > \.stack-card\.from-corner\.is-upcoming \{[^}]*transform: translate\(38%, 34%\) scale\(0\.55\);/);
+  assert.ok(app.includes('classList.toggle("is-upcoming", offset > 0)'));
+  assert.ok(app.includes("stack-card stack-diagram"));
+  assert.doesNotMatch(app + css, /cropVars|var\(--iw\)|\.collage|\.shot/);
+  // Tap or click opens the capture at full size.
+  assert.match(html, /<dialog class="zoom-dialog" id="zoom-dialog"/);
+  assert.ok(app.includes("zoomDialog.showModal()"));
+  assert.ok(app.includes('data-zoom aria-label="'));
+  await assert.rejects(readFile(new URL("../assets/pipeline/poc-job.png", import.meta.url)));
 });
 
-test("section introductions use the requested shorter copy", async () => {
-  const html = await readFile(
-    new URL("../index.html", import.meta.url),
-    "utf8",
-  );
-  assert.equal(
-    siteData.results.intro,
-    "DrvTriage가 분석 근거에 따라 다섯 가지로 분류하고, 각 분류에 맞는 후속 작업을 안내합니다.",
-  );
-  assert.ok(
-    !html.includes("제보 사례의 핵심 취약점과 설명 기반 분류를 정리했습니다."),
-  );
-  assert.ok(
-    !html.includes("글자만 남기고, 드라이버·버전·제보처는 공개하지 않습니다."),
-  );
-  const disclosures = html.slice(
-    html.indexOf('id="disclosures"'),
-    html.indexOf('id="team"'),
-  );
-  assert.ok(!disclosures.includes('<p class="section-body body-copy">'));
-  assert.ok(disclosures.includes('id="disclosure-list"'));
-  assert.ok(!disclosures.includes('id="disclosure-class-note"'));
+test("the reading progress bar at the top is gone", async () => {
+  const [html, app, css] = await Promise.all([
+    read("../index.html"),
+    read("../app.js"),
+    read("../styles.css"),
+  ]);
+  assert.doesNotMatch(html + app + css, /reading-progress/);
 });
 
-test("the new hero subtitle sits under the title, not in the footer", async () => {
-  const html = await readFile(
-    new URL("../index.html", import.meta.url),
-    "utf8",
-  );
-  assert.equal(siteData.hero.eyebrow, "BOB EXPLOIT DEV");
-  assert.equal(
-    siteData.hero.subtitle,
-    "Windows kernel driver triage and automated classification by follow-up workflow.",
+test("Achievements: CVE and KISA logos with counts and a small 건, then awards", async () => {
+  const [html, app, css] = await Promise.all([
+    read("../index.html"),
+    read("../app.js"),
+    read("../styles.css"),
+  ]);
+  assert.ok(html.includes('<h2 id="achievements-title">Achievements</h2>'));
+  assert.deepEqual(
+    siteData.achievements.stats.map(({ id, count, unit, logo }) => [id, count, unit, logo]),
+    [
+      ["cve", "7", "건", "./assets/logos/cve.svg"],
+      ["kve", "6", "건", "./assets/logos/kisa.png"],
+      ["zero-day", "120+", "건", undefined],
+    ],
   );
   assert.match(
-    html,
-    /<\/h1>\s*<p class="hero-subtitle" data-copy="hero.subtitle">/,
+    css,
+    /\.achievement-stats \{\n  display: grid;\n  grid-template-columns: repeat\(3, minmax\(0, 1fr\)\);/,
   );
-  const footer = html.match(/<div class="hero-footer">([\s\S]*?)<\/div>/)[1];
-  assert.ok(footer.includes("hero-motion-toggle"));
-  assert.ok(!footer.includes("hero.subtitle"));
-  assert.ok(!html.includes("Windows 커널 드라이버 정적 분석 · 분류 연구"));
-});
-
-test("the whole workflow precedes DrvTriage's internal pipeline", async () => {
-  const html = await readFile(
-    new URL("../index.html", import.meta.url),
-    "utf8",
-  );
-  assert.equal(siteData.tool.name, "DrvTriage");
-  assert.ok(!html.includes("drv-collection"));
-  assert.ok(
-    html.indexOf('id="overview-flow"') < html.indexOf('id="research-pipeline"'),
-  );
-  const diagram = html.match(/<figure[\s\S]*?<\/figure>/)[0];
-  assert.match(diagram, /overview-file-name">SYS<\/span>/);
-  assert.match(diagram, /data-copy="tool.name">DrvTriage<\/strong>/);
-  assert.ok(diagram.includes('id="overview-branches"'));
-  assert.ok(diagram.includes("분류 이후는 별도의 후속 검토"));
-  assert.match(diagram, /취약점 확정을\s+뜻하지는 않습니다/);
-  for (const item of siteData.classes) {
-    assert.equal(item.workflow.length, 2);
-    assert.ok(
-      item.workflow.every((step) => typeof step === "string" && step.trim()),
+  // The unit sits on the number's baseline, in smaller type.
+  assert.match(css, /\.stat-count \{\n  display: flex;\n  align-items: baseline;/);
+  assert.ok(app.includes('<span class="stat-unit">'));
+  assert.deepEqual(siteData.achievements.awards, [
+    { title: "Bug Bounty", prize: "Total rewards", amount: "$2,700" },
+    { title: "마포 청년 창업 아이디어 경진대회", prize: "장려상 · 마포구청장상", amount: "KRW 300,000" },
+    { title: "SW 창업 아이디어 공모전", prize: "장려상 · 한양대학교 총장상", amount: "KRW 500,000" },
+    { title: "고려대학교 창업동아리 선정", amount: "KRW 500,000" },
+  ]);
+  assert.doesNotMatch(JSON.stringify(siteData.achievements), /원/);
+  // A neon-green glow that fades into the black page (no light box); cards cut
+  // top-right and bottom-left at 45 degrees, round the other corners, stay
+  // translucent and get a periodic left-to-right sheen.
+  assert.match(css, /\.awards::before \{[^}]*inset: 0 calc\(50% - 50vw\);[^}]*radial-gradient\(\s*ellipse 38% 58% at 0% 60%,\s*rgb\(170 245 80 \/ 55%\)/);
+  assert.match(css, /mask-image: linear-gradient\(180deg, transparent, #000 26%, #000 74%, transparent\);/);
+  assert.doesNotMatch(css, /#f2ffd8|#ddff9e/);
+  const card = css.match(/\n\.award \{[^}]*\}/)[0];
+  assert.match(card, /border-radius: 16px;/);
+  assert.match(card, /clip-path: polygon\(\s*0 0,\s*calc\(100% - var\(--cut\)\) 0,\s*100% var\(--cut\),\s*100% 100%,\s*var\(--cut\) 100%,\s*0 calc\(100% - var\(--cut\)\)\s*\);/);
+  assert.match(card, /rgb\(255 255 255 \/ 17%\)/);
+  assert.match(css, /@keyframes award-sheen \{\n  0% \{\n    transform: translateX\(-120%\);/);
+  // Light type on the dark glass; amounts in the accent colour.
+  assert.match(css, /\.award-title \{[^}]*color: #fff;/);
+  assert.match(css, /\.award-amount \{\n  color: var\(--accent\);/);
+  assert.match(css, /\.award-list \{\n  display: grid;\n  grid-template-columns: repeat\(4, minmax\(0, 1fr\)\);/);
+  assert.ok(app.includes('<span class="award-currency">'));
+  const size = (selector) =>
+    Number(
+      css.match(
+        new RegExp(selector.replace(".", "\\.") + " \\{[^}]*?font-size: (\\d+)px"),
+      )[1],
     );
-  }
-  assert.equal(
-    new Set(siteData.classes.map((item) => item.workflow.join(" → "))).size,
-    5,
-  );
-  assert.deepEqual(
-    siteData.classes.find((item) => item.id === "OUT").workflow,
-    ["제외 근거 보존", "현재 검토 종료"],
-  );
+  assert.ok(size(".award-amount") < size(".stat-wordmark"));
+  assert.ok(size(".stat-unit") < 24);
 });
 
-test("BMUK branding uses a Windows-style header mark without renaming the research", async () => {
-  const html = await readFile(
-    new URL("../index.html", import.meta.url),
-    "utf8",
+test("CVE and KISA logos are the official files, unmodified, and ship with every build", async () => {
+  const [logo, serve, build] = await Promise.all([
+    read("../assets/logos/cve.svg"),
+    read("../scripts/serve.mjs"),
+    read("../scripts/build.mjs"),
+  ]);
+  // CVE guidelines: the ® stays visible and the shape and colours are not changed.
+  assert.ok(logo.includes(">®</text>"));
+  for (const colour of ["#ff7108", "#f9a126", "#fcb614"]) assert.ok(logo.includes(colour));
+  assert.equal(Buffer.byteLength(logo), 1946);
+  // KISA CI original (initial + English, horizontal), shown on a light plate.
+  const kisa = await readFile(new URL("../assets/logos/kisa.png", import.meta.url));
+  assert.equal(kisa.length, 68645);
+  assert.equal(kisa.readUInt32BE(16), 770);
+  assert.equal(kisa.readUInt32BE(20), 284);
+  assert.equal(siteData.achievements.stats[1].plate, true);
+  // The dev server and build pick up any image data.js points at.
+  assert.match(serve, /assets\\\/\(\?:logos\|pipeline\)/);
+  assert.ok(build.includes('dataSource.matchAll'));
+});
+
+test("numbered section labels and the old evaluation stay gone", async () => {
+  const [html, app] = await Promise.all([read("../index.html"), read("../app.js")]);
+  assert.doesNotMatch(html, /\d{2} \/ [A-Z]/);
+  const pipelineTitle = html.match(/<h2 id="results-title">([\s\S]*?)<\/h2>/)[1];
+  assert.ok(pipelineTitle.includes('Pipeline <span class="accent">Overview</span>'));
+  for (const key of ["results", "overview", "implementation", "sources", "limitations", "idea", "classes"]) {
+    assert.equal(siteData[key], undefined, key);
+  }
+  assert.ok(!html.includes("<details"));
+  assert.doesNotMatch(
+    html + app + JSON.stringify(siteData),
+    /PRIMITIVE|UNCLEARED|3,389|이전 분류/,
   );
-  const header = html.match(/<header\b[\s\S]*?<\/header>/)[0];
-  const footer = html.match(/<footer\b[\s\S]*?<\/footer>/)[0];
-  assert.equal(siteData.name, "BMUK");
-  assert.equal(siteData.title, "Driver exploit pipeline for BYOVD");
-  assert.equal(siteData.hero.accent, "BYOVD");
-  assert.ok(header.includes('aria-label="BMUK 처음으로"'));
-  assert.match(header, /data-copy="name">\s*BMUK\s*<\/span\s*>/);
-  assert.match(footer, /data-copy="name">\s*BMUK\s*<\/span\s*>/);
-  assert.ok(header.includes('class="brand-window"'));
-  assert.equal([...header.matchAll(/class="brand-window-pane"/g)].length, 4);
-  assert.ok(!header.includes("M3 12V3h9M20 3h9v9"));
 });
 
 test("the hero uses four Windows panes with an accessible motion switch", async () => {
-  const html = await readFile(
-    new URL("../index.html", import.meta.url),
-    "utf8",
-  );
+  const html = await read("../index.html");
   assert.equal([...html.matchAll(/class="window-pane"/g)].length, 4);
   assert.ok(html.includes('data-pointer-surface="windows"'));
   assert.ok(html.includes("hero-motion-toggle"));
   assert.ok(!html.includes("research-knot.png"));
 });
 
-test("class explanations distinguish reachability, capability, and follow-up work", () => {
-  for (const item of siteData.classes) {
-    assert.ok(item.rationale.length > 60);
-    assert.ok(item.next.length > 0);
-  }
-  assert.match(siteData.classes[1].rationale, /안전하다는 뜻은 아닙니다/);
-  assert.match(siteData.classes[1].rationale, /Fuzzing/);
-  assert.match(siteData.classes[2].rationale, /접근 전제/);
-  assert.match(siteData.classes[3].rationale, /재분석/);
-  assert.match(siteData.classes[4].rationale, /모든 환경에서 안전/);
-});
-
-test("Classify uses the requested plain heading and paragraph", async () => {
-  const html = await readFile(
-    new URL("../index.html", import.meta.url),
-    "utf8",
-  );
-  assert.equal(siteData.idea.title, "후속 작업에 따른 분류 기준");
-  assert.equal(
-    siteData.idea.description,
-    "드라이버 분석 결과가 산출하는 것은 구조적 사실의 집합이며, 이를 분석가 혹은 후속 작업이 처리할 수 있는 형태로 정리하는 것이 분류의 목적이다. 따라서 무엇을 기준으로 나눌 것인가가 먼저 결정되어야 한다.",
-  );
-  assert.equal(siteData.idea.lead, undefined);
-  assert.ok(!html.includes("분류를 먼저."));
-  assert.ok(!html.includes('data-copy="idea.lead"'));
-});
-
-test("twelve reports preserve masked vendor lengths without identifiers", () => {
-  const expectedMasks = [
-    ["D", 4],
-    ["B", 15],
-    ["H", 7],
-    ["O", 23],
-    ["S", 13],
-    ["N", 25],
-    ["I", 27],
-    ["A", 6],
-    ["n", 8],
-    ["C", 8],
-    ["C", 27],
-    ["K", 6],
-  ];
-  assert.equal(siteData.disclosures.length, expectedMasks.length);
-  siteData.disclosures.forEach((record, index) => {
-    const [initial, length] = expectedMasks[index];
-    assert.equal(record.vendor, initial + "*".repeat(length - 1));
-    assert.deepEqual(Object.keys(record).sort(), [
-      "description",
-      "reportedAt",
-      "status",
-      "vendor",
-    ]);
-    assert.ok(record.description.length > 10);
-    assert.equal(record.status, "PENDING");
-    assert.doesNotMatch(
-      JSON.stringify(record),
-      /[a-z0-9_-]+\.sys\b|\b\d+(?:\.\d+){2,}\b/i,
-    );
-  });
-  assert.match(
-    siteData.disclosures.find((record) => record.vendor === "D***").description,
-    /의심/,
-  );
-});
-
-test("Reports show a PENDING status for all twelve disclosures instead of a class", async () => {
-  assert.deepEqual(
-    siteData.disclosures.map((record) => record.status),
-    Array(12).fill("PENDING"),
-  );
-  const [html, app] = await Promise.all([
-    readFile(new URL("../index.html", import.meta.url), "utf8"),
-    readFile(new URL("../app.js", import.meta.url), "utf8"),
-  ]);
-  const reports = html.slice(
-    html.indexOf('id="disclosures"'),
-    html.indexOf('id="team"'),
-  );
-  const renderer = app.slice(
-    app.indexOf("function renderDisclosures()"),
-    app.indexOf("function renderContact()"),
-  );
-  assert.ok(reports.includes("<span>상태</span>"));
-  assert.ok(renderer.includes('<span class="sr-only">상태: </span>'));
-  assert.ok(renderer.includes('class="record-status"'));
-  assert.ok(renderer.includes('escapeHTML(record.status || "—")'));
-  assert.doesNotMatch(
-    reports + renderer,
-    /DrvTriage class|record-class|record\.classification/,
-  );
-  assert.doesNotMatch(html, /disclosure-class-note|잠정 값/);
-  assert.doesNotMatch(
-    app,
-    /classificationBasis|record-basis|disclosure-class-note|설명 기반/,
-  );
-});
-
-test("report dates match the supplied timeline, including same-date and shared-initial entries", () => {
-  const timeline = siteData.disclosures.map(({ vendor, reportedAt }) => [
-    vendor,
-    reportedAt,
-  ]);
-  assert.deepEqual(timeline, [
-    ["D***", "2026-09-05"],
-    ["B**************", "2026-09-08"],
-    ["H******", "2026-09-15"],
-    ["O**********************", "2026-09-19"],
-    ["S************", "2026-09-20"],
-    ["N************************", "2026-09-21"],
-    ["I**************************", "2026-09-22"],
-    ["A*****", "2026-10-02"],
-    ["n*******", "2026-10-02"],
-    ["C*******", "2026-10-03"],
-    ["C**************************", "2026-10-04"],
-    ["K*****", "2026-10-05"],
-  ]);
-  for (const record of siteData.disclosures) {
-    assert.match(record.reportedAt, /^\d{4}-\d{2}-\d{2}$/);
-    assert.equal(
-      new Date(record.reportedAt + "T00:00:00Z").toISOString().slice(0, 10),
-      record.reportedAt,
-    );
-  }
-  const dates = siteData.disclosures.map((record) => record.reportedAt);
-  assert.deepEqual(dates, [...dates].sort());
-});
-
-test("adding report dates preserves all nine existing detailed descriptions", () => {
-  const existingDescriptions = {
-    "H******":
-      "물리 주소 검증 없는 읽기·쓰기 IOCTL로 임의 물리 메모리 접근 및 SYSTEM 권한 상승",
-    "N************************":
-      "operation 인덱스 미검증과 사용자 객체 포인터 신뢰로 커널 주소 노출·임의 커널 호출 및 SYSTEM 권한 상승",
-    "B**************":
-      "필터 통신 포트 요청의 권한·대상 검증 미흡으로 임의 프로세스 및 PPL 종료",
-    "O**********************":
-      "FILE_ANY_ACCESS IOCTL로 임의 물리 메모리를 쓰기 가능하게 매핑하여 SYSTEM 권한 상승",
-    "S************":
-      "프로세스 종료 IOCTL의 인가 누락으로 일반 사용자가 PPL·Defender 프로세스 종료 가능",
-    "I**************************":
-      "사용자 callback/context를 신뢰해 커널 주소 노출·임의 커널 읽기/쓰기 및 SYSTEM 권한 상승",
-    "A*****": "임의 드라이버의 IOCTL dispatch callback 비활성화",
-    "D***": "객체 타입 혼동(Object Type Confusion) 의심으로 인한 Kernel DoS",
-    "C**************************":
-      "파일 시스템 콜백 인가 누락으로 비특권 사용자의 SYSTEM 프로세스 I/O 무력화",
-  };
-  for (const [vendor, description] of Object.entries(existingDescriptions)) {
-    const matches = siteData.disclosures.filter(
-      (record) => record.vendor === vendor,
-    );
-    assert.equal(matches.length, 1);
-    assert.equal(matches[0].description, description);
-  }
-  assert.deepEqual(
-    siteData.disclosures
-      .filter((record) => !(record.vendor in existingDescriptions))
-      .map(({ vendor, description }) => [vendor, description]),
-    [
-      ["n*******", "포인터 역참조로 인한 Kernel DoS"],
-      ["C*******", "PCI 설정 오용으로 인한 Kernel DoS"],
-      ["K*****", "임의 커널 읽기/쓰기 및 권한 상승"],
-    ],
-  );
-});
-
-test("classification order and reported corpus totals stay consistent", () => {
-  assert.deepEqual(
-    siteData.classes.map((item) => item.id),
-    expectedClasses,
-  );
-  for (const dataset of siteData.results.datasets) {
-    assert.equal(dataset.counts.length, expectedClasses.length);
-    for (const count of dataset.counts) {
-      assert.ok(Number.isInteger(count) && count >= 0);
-    }
-  }
-  assert.deepEqual(totals, [1040, 84, 181, 757, 1327]);
-  assert.equal(add(totals), 3389);
-  assert.deepEqual(
-    totals.map((value) => ratio(value, add(totals))),
-    ["30.7", "2.5", "5.3", "22.3", "39.2"],
-  );
-});
-
-test("exploration remains separate from the LOLDrivers comparison set", () => {
-  assert.deepEqual(exploration, [71, 42, 149, 546, 590]);
-  assert.equal(add(exploration), 1398);
-  assert.equal(add(exploration.slice(0, 3)), 262);
-  assert.equal(ratio(262, 1398), "18.7");
-  assert.equal(ratio(546, 1398), "39.1");
-  assert.equal(ratio(590, 1398), "42.2");
-});
-
-test("positive-control retention has the stated denominators", () => {
-  const [all, x64] = siteData.results.positiveControl;
-  assert.equal(all.total, 1684);
-  assert.equal(all.retained, 1037);
-  assert.equal(ratio(all.retained, all.total), "61.6");
-  assert.equal(x64.total, 1256);
-  assert.equal(x64.retained, 1031);
-  assert.equal(ratio(x64.retained, x64.total), "82.1");
-});
-
-test("VM counts match exploration, with device rates conditional on successful loads", () => {
-  siteData.results.vm.forEach((row) => {
-    assert.equal(row.total, exploration[expectedClasses.indexOf(row.class)]);
-    assert.ok(row.total >= row.loaded && row.loaded >= row.devices);
-  });
-  assert.equal(add(siteData.results.vm.map((row) => row.loaded)), 704);
-  assert.equal(add(siteData.results.vm.map((row) => row.devices)), 247);
-  const primitive = siteData.results.vm.find(
-    (row) => row.class === "PRIMITIVE",
-  );
-  assert.equal(ratio(primitive.devices, primitive.loaded), "92.1");
-  const conditional = siteData.results.vm.find(
-    (row) => row.class === "CONDITIONAL",
-  );
-  assert.equal(conditional.loaded, 145);
-  assert.equal(conditional.devices, 0);
-});
-
-test("analysis duration and cached reclassification are separate measurements", () => {
-  assert.equal(siteData.results.analysisMinutes, 48);
-  assert.equal(
-    ((siteData.results.analysisMinutes * 60) / add(totals)).toFixed(2),
-    "0.85",
-  );
-  assert.equal(siteData.results.reclassificationSeconds, 0.2);
-});
-
-test("references have distinct IDs, supported links and valid citations", () => {
-  const ids = siteData.sources.map((source) => source.id);
-  assert.equal(new Set(ids).size, ids.length);
-  for (const source of siteData.sources) {
-    assert.ok(["https:", "http:"].includes(new URL(source.url).protocol));
-  }
-  for (const item of [
-    ...siteData.overview.paragraphs,
-    ...siteData.implementation.notes,
-  ]) {
-    for (const id of item.sources || []) assert.ok(ids.includes(id));
-  }
-});
-
 test("the legacy invented portfolio samples are not included", () => {
   assert.equal(siteData.projects, undefined);
   assert.equal(siteData.notes, undefined);
-  assert.ok(
-    siteData.disclosures.every(
-      (item) => !(item.identifier || "").startsWith("SAMPLE-"),
-    ),
-  );
 });

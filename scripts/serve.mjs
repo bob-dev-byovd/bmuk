@@ -31,6 +31,8 @@ const publicFiles = new Set([
   "framer-embed.html",
   "framer-snippet.html",
 ]);
+// Logos and pipeline screenshots referenced from data.js.
+const publicAsset = /^assets\/(?:logos|pipeline)\/[\w-]+\.(?:svg|png|webp)$/;
 
 const server = createServer(async (request, response) => {
   if (!["GET", "HEAD"].includes(request.method)) {
@@ -48,7 +50,10 @@ const server = createServer(async (request, response) => {
     return;
   }
   const filePath = resolve(root, relativePath);
-  if (!publicFiles.has(relativePath) || !filePath.startsWith(root + sep)) {
+  if (
+    !(publicFiles.has(relativePath) || publicAsset.test(relativePath)) ||
+    !filePath.startsWith(root + sep)
+  ) {
     response.writeHead(404).end("Not found");
     return;
   }
