@@ -538,12 +538,10 @@ h2 {
 /* Pipeline: the component pins while its track scrolls past; each step owns an
    equal share of the track per image. Steps run down the right, the stage on the
    left shows the current one. Without JavaScript the track keeps its natural
-   height. On wide screens the component runs wider than the text column so the
-   screenshots can be shown larger. */
+   height. The stage is a box sized to the screenshots; the step list sits beside
+   it without a box, and the pair is centred. */
 .pipeline-scroll {
-  --bleed: min(1400px, calc(100vw - 64px));
-  width: var(--bleed);
-  margin: 52px 0 0 calc((100% - var(--bleed)) / 2);
+  margin-top: 52px;
 }
 .pipeline-scroll.is-ready {
   height: calc(100vh + (var(--flow-units, 4) - 1) * 52vh);
@@ -554,17 +552,18 @@ h2 {
   position: sticky;
   top: calc(var(--header-h) + 20px);
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 210px;
+  grid-template-columns: minmax(0, 860px) 210px;
   grid-template-areas: "stage steps";
-  border: 1px solid var(--line);
-  background: var(--surface);
+  justify-content: center;
+  column-gap: 40px;
 }
 .pipeline-stage {
   grid-area: stage;
   display: grid;
   min-width: 0;
   padding: 34px 40px 38px;
-  border-right: 1px solid var(--line);
+  border: 1px solid var(--line);
+  background: var(--surface);
 }
 /* Panels share one cell, so the stage keeps the tallest height while steps switch. */
 .stage-panel {
@@ -907,7 +906,7 @@ h2 {
 }
 /* The bar on the stage side marks which step the stage shows. */
 .pipeline-step::before {
-  content: "";
+  content: none;
   position: absolute;
   left: -1px;
   top: 22%;
@@ -1481,11 +1480,10 @@ h2 {
     grid-template-areas:
       "steps"
       "stage";
+    row-gap: 8px;
   }
   .pipeline-stage {
     padding: 26px 26px 30px;
-    border-right: 0;
-    border-top: 1px solid var(--line);
   }
   .tool-flow {
     --node: 38px;
@@ -1500,6 +1498,7 @@ h2 {
     text-align: center;
   }
   .pipeline-step::before {
+    content: "";
     inset: auto 24% -1px;
     width: auto;
     height: 2px;

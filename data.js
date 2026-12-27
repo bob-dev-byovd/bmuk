@@ -1,16 +1,16 @@
 // 사이트 본문, 파이프라인 단계 이미지, 성과, 팀원을 이 파일에서 수정하세요.
 // 공개 데이터입니다. 미공개 취약점 세부정보나 공개가 허용되지 않은 정보는 넣지 마세요.
-// 파이프라인 설명은 DriverLance(저장소: BYOVD-Killer) 문서 기준이며, 사이트 제작 중 실험을 실행하지 않았습니다.
+// 파이프라인 설명은 BYOVDOps(저장소: BYOVD-Killer) 문서 기준이며, 사이트 제작 중 실험을 실행하지 않았습니다.
 export const siteData = {
-  name: "DriverLance",
+  name: "BYOVDOps",
   year: "2026",
-  title: "DriverLance · Driver exploit pipeline for BYOVD",
+  title: "BYOVDOps · Autonomous AI-Agent Pipeline for BYOVD Analysis & PoC Generation",
   description:
-    "드라이버 패키지를 입력받아 분류 → 분석 → 검증 → PoC를 자동화한 BYOVD 취약점 연구 파이프라인 DriverLance를 소개합니다.",
+    "드라이버 패키지를 입력받아 분류 → 분석 → 검증 → PoC를 자동화한 BYOVD 취약점 연구 파이프라인 BYOVDOps를 소개합니다.",
   hero: {
-    title: "Driver",
-    accent: "Lance",
-    subtitle: "Driver exploit pipeline for BYOVD",
+    title: "BYOVD",
+    accent: "Ops",
+    subtitle: "Autonomous AI-Agent Pipeline for BYOVD Analysis & PoC Generation",
   },
   intro: {
     paragraphs: [
@@ -22,7 +22,7 @@ export const siteData = {
       "취약 드라이버가 대상 환경에 의존하지 않고 로드되는지, 또는 공격자가 그런 환경을 만들 수 있는지",
       "그 취약점으로 실제 어디까지 악용할 수 있는지",
     ],
-    closing: "DriverLance는 이 논리를 바탕으로 드라이버 패키지의 분류 → 분석 → 검증 → PoC 과정을 자동화한 파이프라인입니다.",
+    closing: "BYOVDOps는 이 논리를 바탕으로 드라이버 패키지의 분류 → 분석 → 검증 → PoC 과정을 자동화한 파이프라인입니다.",
   },
   // 스크롤하면 단계가 차례로 바뀌고, 단계마다 좌측에 visual 하나를 보여 줍니다.
   // stack: 카드를 겹쳐 둔 묶음. 단계 안에서도 스크롤에 따라 한 장씩 맨 앞으로 나오며, 앞에 온
@@ -42,8 +42,8 @@ export const siteData = {
           items: [
             {
               src: "./assets/pipeline/classify-overview.png",
-              alt: "분석 개요 화면: 구성 요소 식별, 정적 추출, 문맥 매핑, 분류, 라우팅 단계 완료와 작업 현황",
-              size: [1352, 657],
+              alt: "분석 개요 화면: 정적 처리 승인 상태와 구성 요소 식별, 정적 추출, 문맥 매핑, 분류, 라우팅 단계 완료",
+              size: [661, 532],
             },
             {
               src: "./assets/pipeline/classify-drivers.png",
@@ -64,12 +64,12 @@ export const siteData = {
             {
               src: "./assets/pipeline/analyze-memory-analyst.png",
               alt: "Suspicious 작업에서 memory-analyst 서브에이전트가 메모리·로직 결함을 탐색한 기록",
-              size: [1262, 400],
+              size: [687, 465],
             },
             {
               src: "./assets/pipeline/analyze-bugcheck.png",
-              alt: "표준 사용자 권한으로 버그체크 0xEF(CRITICAL_PROCESS_DIED)를 확인한 기록",
-              size: [1147, 301],
+              alt: "표준 사용자 권한으로 버그체크 0xEF(CRITICAL_PROCESS_DIED)를 확인하고 증거와 영향 평가를 남긴 기록",
+              size: [667, 455],
             },
           ],
         },
@@ -130,14 +130,14 @@ export const siteData = {
           items: [
             {
               src: "./assets/pipeline/poc-report.png",
-              alt: "분석 에이전트가 벤더 제보용으로 작성한 보고서",
-              size: [1331, 548],
+              alt: "분석 에이전트가 벤더 제보용으로 작성한 보고서의 개요: 공급업체, 드라이버, 취약점 유형, 공격 경로, 영향",
+              size: [1226, 917],
             },
             {
               src: "./assets/pipeline/poc-sequence.png",
-              alt: "보고서에 포함된 취약점 동작도",
-              size: [1057, 532],
-              corner: 56,
+              alt: "보고서에 포함된 취약점 동작도와 영향 설명",
+              size: [1017, 681],
+              corner: 76,
             },
           ],
         },
@@ -180,7 +180,7 @@ export const siteData = {
   team: [
     {
       name: "김태우",
-      role: "PM | Lead",
+      role: "PM",
       email: "dlaha171@gmail.com",
       bio: "",
       link: "",

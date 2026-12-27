@@ -16,7 +16,7 @@ test("the page runs hero, intro, pipeline, achievements, then team", async () =>
     [...nav.matchAll(/href="#([^"]+)"/g)].map((match) => match[1]),
     sections.slice(1),
   );
-  assert.equal(siteData.title, "DriverLance · Driver exploit pipeline for BYOVD");
+  assert.equal(siteData.title, "BYOVDOps · Autonomous AI-Agent Pipeline for BYOVD Analysis & PoC Generation");
 });
 
 test("GitHub shortcuts are gone from the page and the data", async () => {
@@ -40,11 +40,11 @@ test("Reports and Contact Us are removed", async () => {
   assert.doesNotMatch(css, /\.disclosure|\.record-|\.contact-/);
 });
 
-test("team emails stay in order; the lead keeps PM | Lead and the rest read Member", () => {
+test("team emails stay in order; the lead reads PM and the rest read Member", () => {
   assert.deepEqual(
     siteData.team.map(({ name, role, email }) => [name, role, email]),
     [
-      ["김태우", "PM | Lead", "dlaha171@gmail.com"],
+      ["김태우", "PM", "dlaha171@gmail.com"],
       ["심준호", "Member", "lucas0712@naver.com"],
       ["안유정", "Member", "yujeong_0720@naver.com"],
       ["황연우", "Member", "yeonwoo040323@gmail.com"],
@@ -69,24 +69,24 @@ test("team cards start with the name without a numbered prefix", async () => {
   );
 });
 
-test("the hero shows DriverLance on one line with the subtitle and no eyebrow", async () => {
+test("the hero shows BYOVDOps on one line with the subtitle and no eyebrow", async () => {
   const html = await read("../index.html");
   assert.deepEqual(siteData.hero, {
-    title: "Driver",
-    accent: "Lance",
-    subtitle: "Driver exploit pipeline for BYOVD",
+    title: "BYOVD",
+    accent: "Ops",
+    subtitle: "Autonomous AI-Agent Pipeline for BYOVD Analysis & PoC Generation",
   });
   const hero = html.match(/<section class="hero[\s\S]*?<\/section>/)[0];
   // No whitespace between the halves, or the browser would render a gap.
   assert.ok(
     hero.includes(
-      '<span data-copy="hero.title">Driver</span><em data-copy="hero.accent">Lance</em>',
+      '<span data-copy="hero.title">BYOVD</span><em data-copy="hero.accent">Ops</em>',
     ),
   );
   assert.ok(!hero.includes("<br"));
   assert.match(
     hero,
-    /<p class="hero-subtitle" data-copy="hero.subtitle">\s*Driver exploit pipeline for BYOVD\s*<\/p>/,
+    /<p class="hero-subtitle" data-copy="hero.subtitle">\s*Autonomous AI-Agent Pipeline for BYOVD Analysis &amp; PoC Generation\s*<\/p>/,
   );
   assert.ok(!hero.includes("eyebrow"));
   assert.ok(!html.includes("BOB EXPLOIT DEV"));
@@ -98,14 +98,14 @@ test("header and footer brand show Driver with a green Lance", async () => {
   const html = await read("../index.html");
   const header = html.match(/<header\b[\s\S]*?<\/header>/)[0];
   const footer = html.match(/<footer\b[\s\S]*?<\/footer>/)[0];
-  assert.equal(siteData.name, "DriverLance");
+  assert.equal(siteData.name, "BYOVDOps");
   for (const part of [header, footer]) {
-    assert.match(part, /data-copy="hero.title">Driver<\/span/);
-    assert.match(part, /class="accent" data-copy="hero.accent">Lance<\/span/);
+    assert.match(part, /data-copy="hero.title">BYOVD<\/span/);
+    assert.match(part, /class="accent" data-copy="hero.accent">Ops<\/span/);
   }
   assert.match(
     footer,
-    /<p data-copy="hero.subtitle">Driver exploit pipeline for BYOVD<\/p>/,
+    /<p data-copy="hero.subtitle">Autonomous AI-Agent Pipeline for BYOVD Analysis &amp; PoC Generation<\/p>/,
   );
   assert.ok(!html.includes("근거를 남기는"));
   assert.ok(!html.includes("BMUK"));
@@ -118,7 +118,9 @@ test("the intro keeps its wording, laid out as a lead, a 1. 2. list and a closin
   const phrase = "가정합니다. 이는 일반 사용자 권한의 공격자가";
   assert.ok(siteData.intro.paragraphs[1].includes(phrase));
   assert.ok(html.includes(phrase));
-  assert.ok(siteData.intro.closing.startsWith("DriverLance는"));
+  assert.ok(siteData.intro.closing.startsWith("BYOVDOps는"));
+  assert.ok(!(await read("../index.html")).includes("DriverLance"));
+  assert.ok(!JSON.stringify(siteData).includes("DriverLance"));
   const intro = html.slice(html.indexOf('id="intro"'), html.indexOf('id="results"'));
   assert.ok(intro.includes('<p class="intro-lead" data-copy="intro.paragraphs.0">'));
   assert.equal([...intro.matchAll(/<li data-copy="intro\.criteria\.\d">/g)].length, 2);
@@ -159,8 +161,10 @@ test("the pipeline steps by scrolling, not hover: a pinned component over a scro
   // Every image gets its own share of the track.
   assert.match(css, /\.pipeline-scroll\.is-ready \{[^}]*height: calc\(100svh \+ \(var\(--flow-units, 4\) - 1\) \* 52svh\);/);
   assert.ok(app.includes("const pipelineUnits ="));
-  // On wide screens the component runs wider than the text column.
-  assert.match(css, /\.pipeline-scroll \{\n  --bleed: min\(1400px, calc\(100vw - 64px\)\);/);
+  // The stage box is sized to the screenshots; the step list has no box; the pair is centred.
+  assert.match(css, /\.pipeline \{[^}]*grid-template-columns: minmax\(0, 860px\) 210px;[^}]*justify-content: center;/);
+  assert.match(css, /\.pipeline-stage \{[^}]*border: 1px solid var\(--line\);[^}]*background: var\(--surface\);/);
+  assert.doesNotMatch(css.match(/\n\.pipeline \{[^}]*\}/)[0], /border|background/);
   assert.match(css, /grid-template-areas: "stage steps";/);
   for (const marker of ["function updatePipeline()", "function scrollToPipelineStep(", 'aria-current", "step"', "updatePipeline();"]) {
     assert.ok(app.includes(marker), marker);
@@ -217,7 +221,7 @@ test("steps show cards whole, one at a time: screenshots, and Verify's diagram b
       ["-", "corner"],
       ["-", "-"],
       ["-", "corner"],
-      ["-", 56],
+      ["-", 76],
     ],
   );
   assert.ok(!JSON.stringify(siteData).includes("C17"));
@@ -277,7 +281,7 @@ test("Achievements: CVE and KISA logos with counts and a small 건, then awards"
     read("../app.js"),
     read("../styles.css"),
   ]);
-  assert.ok(html.includes('<h2 id="achievements-title">Achievements</h2>'));
+  assert.ok(html.includes('<h2 id="achievements-title">Achievements<span class="accent">.</span></h2>'));
   assert.deepEqual(
     siteData.achievements.stats.map(({ id, count, unit, logo }) => [id, count, unit, logo]),
     [
@@ -351,7 +355,12 @@ test("numbered section labels and the old evaluation stay gone", async () => {
   const [html, app] = await Promise.all([read("../index.html"), read("../app.js")]);
   assert.doesNotMatch(html, /\d{2} \/ [A-Z]/);
   const pipelineTitle = html.match(/<h2 id="results-title">([\s\S]*?)<\/h2>/)[1];
-  assert.ok(pipelineTitle.includes('Pipeline <span class="accent">Overview</span>'));
+  assert.ok(pipelineTitle.includes('Pipeline <span class="accent">Overview.</span>'));
+  // Section titles end in an accent full stop, like Intro and Awards.
+  assert.ok(html.includes('<h2 id="team-title">Our Team<span class="accent">.</span></h2>'));
+  // The footer brand has no full stop; the header keeps it.
+  const footer = html.match(/<footer\b[\s\S]*?<\/footer>/)[0];
+  assert.doesNotMatch(footer, /<span class="accent">\.<\/span>/);
   for (const key of ["results", "overview", "implementation", "sources", "limitations", "idea", "classes"]) {
     assert.equal(siteData[key], undefined, key);
   }
